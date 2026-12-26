@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   packages: write
 
 concurrency:
@@ -63,7 +63,36 @@ jobs:
           file: ./Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
+          build-args: |
+            MAVEN_MIRROR_URL=https://maven-central.storage-download.googleapis.com/maven2
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Create or update Draft GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          notes_args=(--generate-notes)
+          if node scripts/ci/extract-changelog.mjs "$TAG" --changelog CHANGELOG.md --output release-notes.md; then
+            echo "Using release notes extracted from CHANGELOG.md for $TAG"
+            printf '\n---\n\nDocker Image: `ghcr.io/%s:%s`\n' "${REPO,,}" "${TAG#v}" >> release-notes.md
+            notes_args=(--notes-file release-notes.md)
+          else
+            echo "No section for $TAG in CHANGELOG.md; falling back to --generate-notes"
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [ -f release-notes.md ]; then
+              gh release edit "$TAG" --notes-file release-notes.md
+            fi
+          else
+            gh release create "$TAG" \
+              --draft \
+              --title "LiverGuard Server $TAG" \
+              "${notes_args[@]}"
+          fi

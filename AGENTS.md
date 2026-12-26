@@ -24,4 +24,5 @@ LiverGuard 在线服务后端：Java 21 + Spring Boot 4 + Maven + MyBatis（`map
 ## 提交前自检
 
 - 确认 `git status` 与 diff 中不含 `.env`、`application-local.yml`、真实密码、密钥或个人线上域名。
+- 发版前更新 `CHANGELOG.md`（添加 `## [vX.Y.Z] - YYYY-MM-DD` 章节，按 `✨ 新功能` / `🛠 优化与修复` 写中文说明），CI 推 tag 时会自动提取该章节作为 GitHub Release 正文。
 - Maven 编译通过（`mvn -B test-compile` 或 Docker 构建通过）。
