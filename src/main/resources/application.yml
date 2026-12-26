@@ -1,0 +1,55 @@
+server:
+  port: 8080
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: liver-guard-server
+  config:
+    import: optional:classpath:application-local.yml
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:liverguard}?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USERNAME:}
+    password: ${MYSQL_PASSWORD:}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      timeout: 3s
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.sky.liverguard.model.entity
+  configuration:
+    map-underscore-to-camel-case: true
+
+app:
+  api-base-url: ${APP_API_BASE_URL:http://127.0.0.1:8080}
+  r2:
+    endpoint: ${R2_ENDPOINT:}
+    bucket: ${R2_BUCKET:liverguard-assets}
+    access-key-id: ${R2_ACCESS_KEY_ID:}
+    secret-access-key: ${R2_SECRET_ACCESS_KEY:}
+    public-base-url: ${R2_PUBLIC_BASE_URL:}
+  share:
+    max-asset-bytes: 2097152
+    max-ir-bytes: 524288
+    max-assets-per-share: 100
+    cache-ttl-seconds: 600
+  snowflake:
+    worker-id: ${SNOWFLAKE_WORKER_ID:1}
+    datacenter-id: ${SNOWFLAKE_DATACENTER_ID:1}
+  casdoor:
+    endpoint: ${CASDOOR_ENDPOINT:}
+    client-id: ${CASDOOR_CLIENT_ID:}
+    client-secret: ${CASDOOR_CLIENT_SECRET:}
+  auth:
+    # Sliding session TTL: 3 days (72 hours)
+    token-ttl-seconds: ${AUTH_TOKEN_TTL_SECONDS:259200}
+    login-session-ttl-seconds: ${AUTH_LOGIN_SESSION_TTL_SECONDS:300}

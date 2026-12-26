@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.sky.liverguard.mapper.UserMapper">
+
+    <resultMap id="UserResultMap" type="com.sky.liverguard.model.entity.UserEntity">
+        <id property="id" column="id"/>
+        <result property="casdoorSub" column="casdoor_sub"/>
+        <result property="username" column="username"/>
+        <result property="displayName" column="display_name"/>
+        <result property="avatarUrl" column="avatar_url"/>
+        <result property="email" column="email"/>
+        <result property="lastLoginAt" column="last_login_at"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <select id="findById" resultMap="UserResultMap">
+        SELECT id, casdoor_sub, username, display_name, avatar_url, email,
+               last_login_at, created_at, updated_at
+        FROM users
+        WHERE id = #{id}
+    </select>
+
+    <select id="findByCasdoorSub" resultMap="UserResultMap">
+        SELECT id, casdoor_sub, username, display_name, avatar_url, email,
+               last_login_at, created_at, updated_at
+        FROM users
+        WHERE casdoor_sub = #{casdoorSub}
+    </select>
+
+    <insert id="insert">
+        INSERT INTO users (
+            id, casdoor_sub, username, display_name, avatar_url, email,
+            last_login_at, created_at, updated_at
+        ) VALUES (
+            #{id}, #{casdoorSub}, #{username}, #{displayName}, #{avatarUrl}, #{email},
+            NOW(3), NOW(3), NOW(3)
+        )
+    </insert>
+
+    <update id="updateProfileOnLogin">
+        UPDATE users
+        SET username      = #{username},
+            display_name  = #{displayName},
+            avatar_url    = #{avatarUrl},
+            email         = #{email},
+            last_login_at = NOW(3),
+            updated_at    = NOW(3)
+        WHERE id = #{id}
+    </update>
+
+</mapper>

@@ -1,0 +1,26 @@
+# 复制本文件为 application-local.yml 并填入本地开发环境的真实密钥
+# application-local.yml 已被 .gitignore 和 .dockerignore 忽略，不会提交到仓库或打入镜像
+spring:
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3306/liverguard?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+    username: your_mysql_user
+    password: your_mysql_password
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: your_redis_password
+      database: 0
+
+app:
+  api-base-url: http://127.0.0.1:8080
+  r2:
+    endpoint: https://your-account-id.r2.cloudflarestorage.com
+    bucket: liverguard-assets
+    access-key-id: your_r2_access_key_id
+    secret-access-key: your_r2_secret_access_key
+    public-base-url: https://assets.example.com
+  casdoor:
+    endpoint: https://auth.your-domain.com
+    client-id: your_casdoor_client_id
+    client-secret: your_casdoor_client_secret

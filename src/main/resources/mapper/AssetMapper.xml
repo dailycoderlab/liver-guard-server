@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.sky.liverguard.mapper.AssetMapper">
+
+    <resultMap id="AssetResultMap" type="com.sky.liverguard.model.entity.AssetEntity">
+        <id property="id" column="id"/>
+        <result property="sha256" column="sha256"/>
+        <result property="sizeBytes" column="size_bytes"/>
+        <result property="width" column="width"/>
+        <result property="height" column="height"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="lastUsedAt" column="last_used_at"/>
+    </resultMap>
+
+    <select id="findBySha256" resultMap="AssetResultMap">
+        SELECT id, sha256, size_bytes, width, height, created_at, last_used_at
+        FROM assets
+        WHERE sha256 = #{sha256}
+    </select>
+
+    <select id="findByIds" resultMap="AssetResultMap">
+        SELECT id, sha256, size_bytes, width, height, created_at, last_used_at
+        FROM assets
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
+    <select id="findBySha256List" resultMap="AssetResultMap">
+        SELECT id, sha256, size_bytes, width, height, created_at, last_used_at
+        FROM assets
+        WHERE sha256 IN
+        <foreach collection="hashes" item="hash" open="(" separator="," close=")">
+            #{hash}
+        </foreach>
+    </select>
+
+    <select id="findExistingHashes" resultType="string">
+        SELECT sha256
+        FROM assets
+        WHERE sha256 IN
+        <foreach collection="hashes" item="hash" open="(" separator="," close=")">
+            #{hash}
+        </foreach>
+    </select>
+
+    <insert id="insertIgnore">
+        INSERT IGNORE INTO assets (id, sha256, size_bytes, width, height, created_at, last_used_at)
+        VALUES (#{id}, #{sha256}, #{sizeBytes}, #{width}, #{height}, NOW(3), NOW(3))
+    </insert>
+
+    <update id="touchLastUsed">
+        UPDATE assets
+        SET last_used_at = NOW(3)
+        WHERE sha256 IN
+        <foreach collection="hashes" item="hash" open="(" separator="," close=")">
+            #{hash}
+        </foreach>
+    </update>
+
+    <update id="touchLastUsedByIds">
+        UPDATE assets
+        SET last_used_at = NOW(3)
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <select id="findOrphanAssets" resultMap="AssetResultMap">
+        SELECT a.id, a.sha256, a.size_bytes, a.width, a.height, a.created_at, a.last_used_at
+        FROM assets a
+        WHERE a.created_at &lt; #{cutoff}
+          AND NOT EXISTS (
+              SELECT 1
+              FROM shared_scripts s
+              WHERE s.deleted_at IS NULL
+                AND JSON_CONTAINS(s.asset_ids, JSON_QUOTE(a.id))
+          )
+        LIMIT #{limit}
+    </select>
+
+    <delete id="deleteById">
+        DELETE FROM assets WHERE id = #{id}
+    </delete>
+
+</mapper>

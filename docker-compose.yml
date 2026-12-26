@@ -1,0 +1,13 @@
+services:
+  liver-guard-server:
+    build: .
+    container_name: liver-guard-server
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      # 仅绑定本机回环地址，由 1Panel OpenResty/Nginx 反向代理提供 HTTPS
+      - "127.0.0.1:${SERVER_PORT:-8080}:8080"
+    extra_hosts:
+      # 便于容器内访问宿主机或 1Panel 暴露的 MySQL / Redis
+      - "host.docker.internal:host-gateway"
