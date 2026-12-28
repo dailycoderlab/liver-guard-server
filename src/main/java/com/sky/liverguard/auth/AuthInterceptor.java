@@ -36,6 +36,15 @@ public class AuthInterceptor implements HandlerInterceptor {
             return true;
         }
 
+        // Public endpoints: browse hub scripts, fetch detail, and batch version check
+        if (HttpMethod.GET.matches(method)
+                && (path.equals("/api/hub/scripts") || path.startsWith("/api/hub/scripts/"))) {
+            return true;
+        }
+        if (HttpMethod.POST.matches(method) && path.equals("/api/hub/versions/check")) {
+            return true;
+        }
+
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (header == null || !header.startsWith(BEARER_PREFIX)) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "请先登录账号");
