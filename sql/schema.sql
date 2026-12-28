@@ -51,3 +51,27 @@ CREATE TABLE IF NOT EXISTS shared_scripts (
     KEY idx_shared_scripts_expires (expires_at, deleted_at),
     KEY idx_shared_scripts_deleted (deleted_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='在线分享脚本记录表';
+
+CREATE TABLE IF NOT EXISTS hub_scripts (
+    id              CHAR(19)        NOT NULL COMMENT '主键 ID（雪花算法，固定 19 位纯数字字符串，避免前端 JS 精度丢失）',
+    user_id         CHAR(19)        NOT NULL COMMENT '作者用户 ID（关联 users.id）',
+    title           VARCHAR(120)    NOT NULL COMMENT '脚本标题',
+    description     VARCHAR(1000)   NOT NULL DEFAULT '' COMMENT '脚本简介与使用说明',
+    tags            JSON            NOT NULL COMMENT '标签数组（JSON 字符串数组）',
+    version         INT UNSIGNED    NOT NULL DEFAULT 1 COMMENT '当前版本号（从 1 开始，每次发布更新递增）',
+    changelog       VARCHAR(1000)   NOT NULL DEFAULT '' COMMENT '最近一次版本更新说明',
+    ir_version      INT             NOT NULL COMMENT '脚本 IR 协议版本号',
+    ir              LONGTEXT        NOT NULL COMMENT '完整脚本 IrDoc JSON 内容',
+    asset_ids       JSON            NOT NULL COMMENT '引用的模板素材 ID 列表（关联 assets.id，JSON 字符串数组）',
+    node_count      INT             NOT NULL DEFAULT 0 COMMENT '节点数量',
+    target_count    INT             NOT NULL DEFAULT 0 COMMENT '目标数量',
+    resolution_hint VARCHAR(64)     NOT NULL DEFAULT '' COMMENT '录制分辨率与缩放提示（仅参考）',
+    download_count  BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '被导入/更新次数',
+    deleted_at      DATETIME(3)     NULL COMMENT '软删除时间（UTC，NULL 表示已上架）',
+    created_at      DATETIME(3)     NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '首次发布时间（UTC）',
+    updated_at      DATETIME(3)     NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '最近更新时间（UTC）',
+    PRIMARY KEY (id),
+    KEY idx_hub_scripts_user (user_id, deleted_at, updated_at),
+    KEY idx_hub_scripts_updated (deleted_at, updated_at),
+    KEY idx_hub_scripts_downloads (deleted_at, download_count)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='脚本广场记录表';

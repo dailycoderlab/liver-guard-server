@@ -22,7 +22,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/v1/auth/logout",
                         "/api/v1/assets/**",
                         "/api/v1/shares",
-                        "/api/v1/shares/**"
+                        "/api/v1/shares/**",
+                        "/api/hub/**"
                 );
     }
 }

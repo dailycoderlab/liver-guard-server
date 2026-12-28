@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.sky.liverguard.mapper.HubScriptMapper">
+
+    <resultMap id="HubScriptResultMap" type="com.sky.liverguard.model.entity.HubScriptEntity">
+        <id property="id" column="id"/>
+        <result property="userId" column="user_id"/>
+        <result property="authorName" column="author_name"/>
+        <result property="authorAvatar" column="author_avatar"/>
+        <result property="title" column="title"/>
+        <result property="description" column="description"/>
+        <result property="tags" column="tags"/>
+        <result property="version" column="version"/>
+        <result property="changelog" column="changelog"/>
+        <result property="irVersion" column="ir_version"/>
+        <result property="ir" column="ir"/>
+        <result property="assetIds" column="asset_ids"/>
+        <result property="nodeCount" column="node_count"/>
+        <result property="targetCount" column="target_count"/>
+        <result property="resolutionHint" column="resolution_hint"/>
+        <result property="downloadCount" column="download_count"/>
+        <result property="deletedAt" column="deleted_at"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <sql id="SummaryColumns">
+        h.id, h.user_id,
+        COALESCE(NULLIF(u.display_name, ''), u.username, '') AS author_name,
+        COALESCE(u.avatar_url, '') AS author_avatar,
+        h.title, h.description, h.tags, h.version, h.changelog,
+        h.ir_version, h.node_count, h.target_count, h.resolution_hint,
+        h.download_count, h.deleted_at, h.created_at, h.updated_at
+    </sql>
+
+    <insert id="insert">
+        INSERT INTO hub_scripts (
+            id, user_id, title, description, tags, version, changelog,
+            ir_version, ir, asset_ids, node_count, target_count,
+            resolution_hint, download_count, created_at, updated_at
+        ) VALUES (
+            #{id}, #{userId}, #{title}, #{description}, #{tags}, 1, #{changelog},
+            #{irVersion}, #{ir}, #{assetIds}, #{nodeCount}, #{targetCount},
+            #{resolutionHint}, 0, NOW(3), NOW(3)
+        )
+    </insert>
+
+    <update id="updateVersion">
+        UPDATE hub_scripts
+        SET title = #{title},
+            description = #{description},
+            tags = #{tags},
+            version = version + 1,
+            changelog = #{changelog},
+            ir_version = #{irVersion},
+            ir = #{ir},
+            asset_ids = #{assetIds},
+            node_count = #{nodeCount},
+            target_count = #{targetCount},
+            resolution_hint = #{resolutionHint},
+            updated_at = NOW(3)
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND deleted_at IS NULL
+    </update>
+
+    <select id="findActiveById" resultMap="HubScriptResultMap">
+        SELECT <include refid="SummaryColumns"/>, h.ir, h.asset_ids
+        FROM hub_scripts h
+        LEFT JOIN users u ON u.id = h.user_id
+        WHERE h.id = #{id}
+          AND h.deleted_at IS NULL
+    </select>
+
+    <sql id="FilterWhere">
+        WHERE h.deleted_at IS NULL
+        <if test="keyword != null and keyword != ''">
+            AND (
+                h.title LIKE CONCAT('%', #{keyword}, '%')
+                OR h.description LIKE CONCAT('%', #{keyword}, '%')
+                OR CAST(h.tags AS CHAR) LIKE CONCAT('%', #{keyword}, '%')
+            )
+        </if>
+        <if test="tag != null and tag != ''">
+            AND JSON_CONTAINS(h.tags, JSON_QUOTE(#{tag}))
+        </if>
+    </sql>
+
+    <select id="findActivePage" resultMap="HubScriptResultMap">
+        SELECT <include refid="SummaryColumns"/>
+        FROM hub_scripts h
+        LEFT JOIN users u ON u.id = h.user_id
+        <include refid="FilterWhere"/>
+        <choose>
+            <when test="sort == 'popular'">
+                ORDER BY h.download_count DESC, h.updated_at DESC
+            </when>
+            <otherwise>
+                ORDER BY h.updated_at DESC, h.created_at DESC
+            </otherwise>
+        </choose>
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countActive" resultType="long">
+        SELECT COUNT(*)
+        FROM hub_scripts h
+        <include refid="FilterWhere"/>
+    </select>
+
+    <select id="findActiveByUserId" resultMap="HubScriptResultMap">
+        SELECT <include refid="SummaryColumns"/>
+        FROM hub_scripts h
+        LEFT JOIN users u ON u.id = h.user_id
+        WHERE h.user_id = #{userId}
+          AND h.deleted_at IS NULL
+        ORDER BY h.updated_at DESC
+        LIMIT 200
+    </select>
+
+    <select id="findActiveByIds" resultMap="HubScriptResultMap">
+        SELECT id, title, version, changelog, ir_version, updated_at
+        FROM hub_scripts
+        WHERE deleted_at IS NULL
+          AND id IN
+        <foreach collection="ids" item="item" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </select>
+
+    <select id="findRecentTagsJson" resultType="string">
+        SELECT tags
+        FROM hub_scripts
+        WHERE deleted_at IS NULL
+        ORDER BY updated_at DESC
+        LIMIT 200
+    </select>
+
+    <update id="incrementDownloadCount">
+        UPDATE hub_scripts
+        SET download_count = download_count + 1
+        WHERE id = #{id}
+          AND deleted_at IS NULL
+    </update>
+
+    <update id="softDeleteById">
+        UPDATE hub_scripts
+        SET deleted_at = NOW(3)
+        WHERE id = #{id}
+          AND deleted_at IS NULL
+    </update>
+
+</mapper>
