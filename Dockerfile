@@ -1,5 +1,15 @@
-# Stage 1: build once on the native build host (Spring Boot JAR is architecture-independent)
-FROM --platform=$BUILDPLATFORM maven:3.9.9-eclipse-temurin-21-alpine AS builder
+# Stage 1: build online web SPA once on the native build host
+FROM --platform=$BUILDPLATFORM node:22-alpine AS web-builder
+WORKDIR /web
+RUN corepack enable && corepack prepare pnpm@10.30.3 --activate
+COPY web/package.json web/pnpm-lock.yaml ./
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile
+COPY web/ ./
+RUN pnpm build
+
+# Stage 2: build Spring Boot JAR once on the native build host
+FROM --platform=$BUILDPLATFORM maven:3.9.9-eclipse-temurin-21-alpine AS java-builder
 WORKDIR /build
 ARG MAVEN_MIRROR_URL=""
 
@@ -14,11 +24,12 @@ RUN --mount=type=cache,target=/root/.m2 \
       mvn -B -DskipTests package; \
     fi
 
-# Stage 2: target-architecture JRE runtime
+# Stage 3: target-architecture JRE runtime with bundled web static assets
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 RUN addgroup -S app && adduser -S app -G app
-COPY --from=builder /build/target/liver-guard-server-*.jar /app/app.jar
+COPY --from=java-builder /build/target/liver-guard-server-*.jar /app/app.jar
+COPY --from=web-builder /web/dist /app/static
 USER app
 EXPOSE 8080
 ENV JAVA_OPTS="-Xms128m -Xmx512m -XX:+UseG1GC"

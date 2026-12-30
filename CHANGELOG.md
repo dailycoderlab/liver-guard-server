@@ -2,6 +2,16 @@
 
 本文件记录 LiverGuard 后端服务（`liver-guard-server`）每个正式版本的变更内容。推送 `v*` 标签触发 GitHub Actions 构建并推送 Docker 镜像时，CI 会自动提取对应版本号章节作为 GitHub Release 正文。
 
+## [v0.1.2] - 2026-12-30
+
+### ✨ 新功能
+- **独立在线 Web 服务（`web/`）**：基于 React 19 + Vite 6 + Tailwind 4 + `shadcn/ui`（Radix UI）+ `sonner` + `@xyflow/react` 构建，上线首页（`/`）、社区脚本广场（`/hub` 与 `/hub/:id`）、新版脚本分享落地页（`/s/:code`）及个人管理中心（`/me`，含「我的分享」与「我的广场发布」双 Tab，支持撤回/下架二次确认），提供只读交互式流程图画布预览、模板素材大图查看与 `liverguard://` 一键唤起桌面端导入。
+- **Casdoor Web Cookie 登录**：新增 `GET /api/v1/auth/web/login` 与同域 `HttpOnly; SameSite=Lax` 会话 Cookie 鉴权（兼容桌面端 Bearer Token），复用现有 OAuth 回调地址。
+- **极简视觉设计与三态主题**：采用浅色优先的高对比黑白灰设计体系，支持「跟随系统 / 浅色 / 深色」无闪烁切换，并沉淀 [web/DESIGN_SYSTEM.md](web/DESIGN_SYSTEM.md) 规范文档。
+
+### 🛠 优化与修复
+- **三阶段 Docker 镜像与同域静态托管**：升级 `Dockerfile` 为 `web-builder` → `java-builder` → JRE 运行时三阶段构建，前端构建产物打包至 `/app/static` 由 Spring Boot 同域托管；`/assets/**` 启用 1 年强缓存、`/index.html` 禁用缓存，社交爬虫访问 `/s/:code` 自动返回 OG 卡片 HTML。
+
 ## [v0.1.1] - 2026-12-28
 
 ### ✨ 新功能

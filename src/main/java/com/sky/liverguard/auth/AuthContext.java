@@ -8,6 +8,7 @@ public final class AuthContext {
 
     public static final String ATTR_USER_ID = "lg.auth.userId";
     public static final String ATTR_TOKEN = "lg.auth.token";
+    public static final String SESSION_COOKIE_NAME = "lg_session";
 
     private AuthContext() {
     }

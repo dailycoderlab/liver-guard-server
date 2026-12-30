@@ -2,6 +2,7 @@ package com.sky.liverguard.auth;
 
 import com.sky.liverguard.exception.ApiException;
 import com.sky.liverguard.service.AuthService;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
@@ -45,11 +46,10 @@ public class AuthInterceptor implements HandlerInterceptor {
             return true;
         }
 
-        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
-        if (header == null || !header.startsWith(BEARER_PREFIX)) {
+        String token = extractToken(request);
+        if (token == null || token.isBlank()) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "请先登录账号");
         }
-        String token = header.substring(BEARER_PREFIX.length()).trim();
         String userId = authService.authenticateAndTouch(token);
         if (userId == null) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "登录已过期，请重新登录");
@@ -57,5 +57,24 @@ public class AuthInterceptor implements HandlerInterceptor {
         request.setAttribute(AuthContext.ATTR_USER_ID, userId);
         request.setAttribute(AuthContext.ATTR_TOKEN, token);
         return true;
+    }
+
+    private static String extractToken(HttpServletRequest request) {
+        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
+        if (header != null && header.startsWith(BEARER_PREFIX)) {
+            String bearer = header.substring(BEARER_PREFIX.length()).trim();
+            if (!bearer.isBlank()) {
+                return bearer;
+            }
+        }
+        Cookie[] cookies = request.getCookies();
+        if (cookies != null) {
+            for (Cookie cookie : cookies) {
+                if (AuthContext.SESSION_COOKIE_NAME.equals(cookie.getName()) && cookie.getValue() != null) {
+                    return cookie.getValue().trim();
+                }
+            }
+        }
+        return null;
     }
 }

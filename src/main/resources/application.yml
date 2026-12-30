@@ -7,6 +7,12 @@ spring:
     name: liver-guard-server
   config:
     import: optional:classpath:application-local.yml
+  web:
+    resources:
+      static-locations:
+        - file:/app/static/
+        - file:./web/dist/
+        - classpath:/static/
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:liverguard}?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true

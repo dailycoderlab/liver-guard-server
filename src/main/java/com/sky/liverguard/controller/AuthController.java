@@ -1,6 +1,7 @@
 package com.sky.liverguard.controller;
 
 import com.sky.liverguard.auth.AuthContext;
+import com.sky.liverguard.config.AppProperties;
 import com.sky.liverguard.exception.ApiException;
 import com.sky.liverguard.model.dto.LoginPollResponse;
 import com.sky.liverguard.model.dto.LoginSessionResponse;
@@ -10,6 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,14 +21,18 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.HtmlUtils;
 
+import java.time.Duration;
+
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController {
 
     private final AuthService authService;
+    private final AppProperties properties;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, AppProperties properties) {
         this.authService = authService;
+        this.properties = properties;
     }
 
     @PostMapping("/login-session")
@@ -42,8 +48,17 @@ public class AuthController {
                 .build();
     }
 
+    @GetMapping("/web/login")
+    public ResponseEntity<Void> webLogin(@RequestParam(required = false, defaultValue = "/me") String redirect) {
+        String redirectUrl = authService.createWebLoginAuthorizeUrl(redirect);
+        return ResponseEntity.status(HttpStatus.FOUND)
+                .header(HttpHeaders.LOCATION, redirectUrl)
+                .build();
+    }
+
     @GetMapping(value = "/callback", produces = MediaType.TEXT_HTML_VALUE)
-    public ResponseEntity<String> callback(
+    public ResponseEntity<?> callback(
+            HttpServletRequest request,
             @RequestParam(required = false) String code,
             @RequestParam(required = false) String state,
             @RequestParam(required = false) String error,
@@ -54,12 +69,19 @@ public class AuthController {
             return htmlResponse(HttpStatus.BAD_REQUEST, "授权未完成", msg, null);
         }
         try {
-            UserProfile profile = authService.handleCasdoorCallback(code, state);
+            AuthService.CallbackResult result = authService.handleCasdoorCallback(code, state);
+            if (result.isWeb()) {
+                ResponseCookie cookie = buildSessionCookie(request, result.token(), Duration.ofSeconds(authService.getTokenTtlSeconds()));
+                return ResponseEntity.status(HttpStatus.FOUND)
+                        .header(HttpHeaders.SET_COOKIE, cookie.toString())
+                        .header(HttpHeaders.LOCATION, result.redirectPath())
+                        .build();
+            }
             return htmlResponse(
                     HttpStatus.OK,
                     "登录成功",
                     "账号授权已完成，桌面端将在 1～2 秒内自动同步登录状态。",
-                    profile
+                    result.profile()
             );
         } catch (ApiException ex) {
             return htmlResponse(ex.getStatus(), "登录失败", ex.getMessage(), null);
@@ -81,7 +103,22 @@ public class AuthController {
     public ResponseEntity<Void> logout(HttpServletRequest request) {
         String token = AuthContext.requireToken(request);
         authService.logout(token);
-        return ResponseEntity.noContent().build();
+        ResponseCookie clearCookie = buildSessionCookie(request, "", Duration.ZERO);
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, clearCookie.toString())
+                .build();
+    }
+
+    private ResponseCookie buildSessionCookie(HttpServletRequest request, String value, Duration maxAge) {
+        boolean secure = request.isSecure()
+                || properties.getApiBaseUrl().toLowerCase().startsWith("https://");
+        return ResponseCookie.from(AuthContext.SESSION_COOKIE_NAME, value)
+                .httpOnly(true)
+                .secure(secure)
+                .sameSite("Lax")
+                .path("/")
+                .maxAge(maxAge)
+                .build();
     }
 
     private static ResponseEntity<String> htmlResponse(
