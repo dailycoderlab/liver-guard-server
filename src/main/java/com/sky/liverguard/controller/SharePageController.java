@@ -3,6 +3,9 @@ package com.sky.liverguard.controller;
 import com.sky.liverguard.exception.ApiException;
 import com.sky.liverguard.model.dto.ShareDetailResponse;
 import com.sky.liverguard.service.ShareService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -11,10 +14,18 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.util.HtmlUtils;
 
+import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 @Controller
 public class SharePageController {
+
+    private static final List<String> CRAWLER_UA_KEYWORDS = List.of(
+            "micromessenger", "wechat", "qq/", "lark", "feishu", "dingtalk",
+            "discordbot", "slackbot", "twitterbot", "facebookexternalhit",
+            "telegrambot", "whatsapp", "googlebot", "baiduspider", "bingbot"
+    );
 
     private final ShareService shareService;
 
@@ -22,8 +33,22 @@ public class SharePageController {
         this.shareService = shareService;
     }
 
-    @GetMapping(value = "/s/{code}", produces = MediaType.TEXT_HTML_VALUE)
-    public ResponseEntity<String> shareLandingPage(@PathVariable String code) {
+    @GetMapping({"/", "/me", "/me/{*path}", "/hub", "/hub/{*path}", "/remote/{*path}"})
+    public String spaEntry(HttpServletResponse response) {
+        setNoCache(response);
+        return "forward:/index.html";
+    }
+
+    @GetMapping(value = "/s/{code}")
+    public Object shareLandingPage(@PathVariable String code, HttpServletRequest request, HttpServletResponse response) {
+        if (!isSocialCrawler(request.getHeader(HttpHeaders.USER_AGENT))) {
+            setNoCache(response);
+            return "forward:/index.html";
+        }
+        return renderCrawlerResponse(code);
+    }
+
+    private ResponseEntity<String> renderCrawlerResponse(String code) {
         try {
             ShareDetailResponse share = shareService.getShare(code, false);
             return ResponseEntity.ok()
@@ -34,6 +59,23 @@ public class SharePageController {
                     .contentType(MediaType.parseMediaType("text/html; charset=UTF-8"))
                     .body(renderErrorHtml(ex.getStatus(), ex.getMessage()));
         }
+    }
+
+    private static void setNoCache(HttpServletResponse response) {
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-cache, no-store, must-revalidate");
+    }
+
+    private static boolean isSocialCrawler(String userAgent) {
+        if (userAgent == null || userAgent.isBlank()) {
+            return false;
+        }
+        String lower = userAgent.toLowerCase(Locale.ROOT);
+        for (String kw : CRAWLER_UA_KEYWORDS) {
+            if (lower.contains(kw)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String renderShareHtml(ShareDetailResponse share) {
@@ -55,6 +97,9 @@ public class SharePageController {
                   <meta charset="UTF-8" />
                   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                   <title>%s - LiverGuard 脚本分享</title>
+                  <meta property="og:type" content="website" />
+                  <meta property="og:title" content="%s - LiverGuard 脚本分享" />
+                  <meta property="og:description" content="%s" />
                   <style>
                     body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
                            background: #0f172a; color: #e2e8f0; display: flex; min-height: 100vh;
@@ -108,7 +153,7 @@ public class SharePageController {
                 </body>
                 </html>
                 """.formatted(
-                title, title, desc, tagsHtml,
+                title, title, desc, title, desc, tagsHtml,
                 share.nodeCount(), share.targetCount(), share.irVersion(), HtmlUtils.htmlEscape(envHint),
                 displayCode, share.downloadCount(), deepLink
         );

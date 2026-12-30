@@ -36,6 +36,8 @@ public class AuthService {
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
     private static final String LOGIN_SESSION_PREFIX = "lg:auth:login:";
     private static final String TOKEN_PREFIX = "lg:auth:token:";
+    public static final String MODE_DESKTOP = "DESKTOP";
+    public static final String MODE_WEB = "WEB";
 
     private final SecureRandom secureRandom = new SecureRandom();
     private final UserMapper userMapper;
@@ -64,11 +66,21 @@ public class AuthService {
         ensureCasdoorConfigured();
         String sessionId = randomHex(24);
         long ttlSeconds = properties.getAuth().getLoginSessionTtlSeconds();
-        String payload = objectMapper.writeValueAsString(new StoredLoginSession("PENDING", null, null));
+        String payload = objectMapper.writeValueAsString(new StoredLoginSession("PENDING", null, null, MODE_DESKTOP, null));
         loginBucket(sessionId).set(payload, Duration.ofSeconds(ttlSeconds));
 
         String loginUrl = properties.getApiBaseUrl() + "/api/v1/auth/authorize?sessionId=" + sessionId;
         return new LoginSessionResponse(sessionId, loginUrl, ttlSeconds);
+    }
+
+    public String createWebLoginAuthorizeUrl(String redirectPath) {
+        ensureCasdoorConfigured();
+        String safeRedirect = sanitizeRedirectPath(redirectPath);
+        String sessionId = randomHex(24);
+        long ttlSeconds = properties.getAuth().getLoginSessionTtlSeconds();
+        String payload = objectMapper.writeValueAsString(new StoredLoginSession("PENDING", null, null, MODE_WEB, safeRedirect));
+        loginBucket(sessionId).set(payload, Duration.ofSeconds(ttlSeconds));
+        return buildCasdoorAuthorizeUrl(sessionId);
     }
 
     public String buildCasdoorAuthorizeUrl(String sessionId) {
@@ -91,7 +103,7 @@ public class AuthService {
     }
 
     @Transactional
-    public UserProfile handleCasdoorCallback(String code, String sessionId) {
+    public CallbackResult handleCasdoorCallback(String code, String sessionId) {
         ensureCasdoorConfigured();
         if (code == null || code.isBlank() || sessionId == null || sessionId.isBlank()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ARGUMENT", "缺少 OAuth 回调参数");
@@ -107,9 +119,16 @@ public class AuthService {
         UserProfile profile = toProfile(user);
 
         String appToken = issueSessionToken(user.getId());
-        String donePayload = objectMapper.writeValueAsString(new StoredLoginSession("SUCCESS", appToken, profile));
+        String mode = MODE_WEB.equals(stored.mode()) ? MODE_WEB : MODE_DESKTOP;
+        if (MODE_WEB.equals(mode)) {
+            loginBucket(sessionId).delete();
+            return new CallbackResult(profile, appToken, MODE_WEB, sanitizeRedirectPath(stored.redirectPath()));
+        }
+        String donePayload = objectMapper.writeValueAsString(
+                new StoredLoginSession("SUCCESS", appToken, profile, MODE_DESKTOP, null)
+        );
         loginBucket(sessionId).set(donePayload, Duration.ofMinutes(2));
-        return profile;
+        return new CallbackResult(profile, appToken, MODE_DESKTOP, null);
     }
 
     public LoginPollResponse pollLoginSession(String sessionId) {
@@ -159,6 +178,10 @@ public class AuthService {
         if (rawToken != null && !rawToken.isBlank()) {
             tokenBucket(rawToken).delete();
         }
+    }
+
+    public long getTokenTtlSeconds() {
+        return properties.getAuth().getTokenTtlSeconds();
     }
 
     private String issueSessionToken(String userId) {
@@ -315,7 +338,25 @@ public class AuthService {
         return s.length() <= maxLen ? s : s.substring(0, maxLen);
     }
 
-    private record StoredLoginSession(String status, String token, UserProfile user) {
+    public static String sanitizeRedirectPath(String redirectPath) {
+        if (redirectPath == null || redirectPath.isBlank()) {
+            return "/me";
+        }
+        String trimmed = redirectPath.trim();
+        if (!trimmed.startsWith("/") || trimmed.startsWith("//")
+                || trimmed.contains("\r") || trimmed.contains("\n") || trimmed.contains("\\")) {
+            return "/me";
+        }
+        return trimmed;
+    }
+
+    public record CallbackResult(UserProfile profile, String token, String mode, String redirectPath) {
+        public boolean isWeb() {
+            return MODE_WEB.equals(mode);
+        }
+    }
+
+    private record StoredLoginSession(String status, String token, UserProfile user, String mode, String redirectPath) {
     }
 
     private record CasdoorUserInfo(String sub, String username, String displayName, String avatarUrl, String email) {
