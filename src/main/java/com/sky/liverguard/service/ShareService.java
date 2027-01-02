@@ -2,14 +2,13 @@ package com.sky.liverguard.service;
 
 import com.sky.liverguard.config.AppProperties;
 import com.sky.liverguard.exception.ApiException;
-import com.sky.liverguard.mapper.AssetMapper;
 import com.sky.liverguard.mapper.SharedScriptMapper;
 import com.sky.liverguard.model.dto.AssetInfo;
 import com.sky.liverguard.model.dto.CreateShareRequest;
 import com.sky.liverguard.model.dto.CreateShareResponse;
 import com.sky.liverguard.model.dto.MyShareItem;
 import com.sky.liverguard.model.dto.ShareDetailResponse;
-import com.sky.liverguard.model.entity.AssetEntity;
+import com.sky.liverguard.model.entity.ScriptEntity;
 import com.sky.liverguard.model.entity.SharedScriptEntity;
 import com.sky.liverguard.util.IdGenerator;
 import org.redisson.api.RBucket;
@@ -21,23 +20,16 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 @Service
 public class ShareService {
@@ -50,8 +42,7 @@ public class ShareService {
 
     private final SecureRandom secureRandom = new SecureRandom();
     private final SharedScriptMapper sharedScriptMapper;
-    private final AssetMapper assetMapper;
-    private final AssetService assetService;
+    private final ScriptContentService scriptContentService;
     private final RedissonClient redissonClient;
     private final ObjectMapper objectMapper;
     private final AppProperties properties;
@@ -59,16 +50,14 @@ public class ShareService {
 
     public ShareService(
             SharedScriptMapper sharedScriptMapper,
-            AssetMapper assetMapper,
-            AssetService assetService,
+            ScriptContentService scriptContentService,
             RedissonClient redissonClient,
             ObjectMapper objectMapper,
             AppProperties properties,
             IdGenerator idGenerator
     ) {
         this.sharedScriptMapper = sharedScriptMapper;
-        this.assetMapper = assetMapper;
-        this.assetService = assetService;
+        this.scriptContentService = scriptContentService;
         this.redissonClient = redissonClient;
         this.objectMapper = objectMapper;
         this.properties = properties;
@@ -77,61 +66,32 @@ public class ShareService {
 
     @Transactional
     public CreateShareResponse createShare(String userId, CreateShareRequest req) {
-        String irJson = objectMapper.writeValueAsString(req.ir());
-        byte[] irBytes = irJson.getBytes(StandardCharsets.UTF_8);
-        if (irBytes.length > properties.getShare().getMaxIrBytes()) {
-            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "PAYLOAD_TOO_LARGE",
-                    "IR JSON exceeds " + properties.getShare().getMaxIrBytes() + " bytes");
-        }
+        ScriptEntity snapshot = scriptContentService.createSnapshot(
+                userId,
+                req.title(),
+                req.description(),
+                req.tags(),
+                req.irVersion(),
+                req.ir(),
+                req.assetHashes(),
+                req.nodeCount(),
+                req.targetCount(),
+                req.osHint()
+        );
 
-        List<String> normalizedHashes = normalizeHashes(req.assetHashes());
-        List<String> assetIds = List.of();
-        if (!normalizedHashes.isEmpty()) {
-            Map<String, AssetEntity> byHash = assetMapper.findBySha256List(normalizedHashes).stream()
-                    .collect(Collectors.toMap(AssetEntity::getSha256, Function.identity()));
-            List<String> missing = normalizedHashes.stream()
-                    .filter(h -> !byHash.containsKey(h))
-                    .toList();
-            if (!missing.isEmpty()) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "ASSET_MISSING",
-                        "missing uploaded assets: " + String.join(", ", missing));
-            }
-            assetIds = normalizedHashes.stream()
-                    .map(h -> byHash.get(h).getId())
-                    .toList();
-            assetMapper.touchLastUsedByIds(assetIds);
-        }
-
-        List<String> tags = req.tags() == null ? List.of() : req.tags().stream()
-                .map(String::trim)
-                .filter(s -> !s.isEmpty())
-                .distinct()
-                .toList();
-
-        LocalDateTime expiresAt = null;
-        if (req.expireDays() != null && req.expireDays() > 0) {
-            expiresAt = LocalDateTime.now(ZoneOffset.UTC).plusDays(req.expireDays());
-        }
+        int expireDays = Math.min(Math.max(req.expireDays(), 1), 30);
+        LocalDateTime expiresAt = LocalDateTime.now(ZoneOffset.UTC).plusDays(expireDays);
 
         SharedScriptEntity entity = new SharedScriptEntity();
         entity.setId(idGenerator.nextId());
+        entity.setScriptId(snapshot.getId());
         entity.setUserId(userId);
-        entity.setTitle(req.title().trim());
-        entity.setDescription(req.description() == null ? "" : req.description().trim());
-        entity.setTags(objectMapper.writeValueAsString(tags));
-        entity.setIrVersion(req.irVersion());
-        entity.setIr(irJson);
-        entity.setAssetIds(objectMapper.writeValueAsString(assetIds));
-        entity.setNodeCount(req.nodeCount() == null ? 0 : req.nodeCount());
-        entity.setTargetCount(req.targetCount() == null ? 0 : req.targetCount());
-        entity.setOsHint(req.osHint() == null ? "" : req.osHint().trim());
-        entity.setResolutionHint(req.resolutionHint() == null ? "" : req.resolutionHint().trim());
         entity.setExpiresAt(expiresAt);
 
         String code = insertWithUniqueCode(entity);
         String shareUrl = properties.getApiBaseUrl() + "/s/" + code;
         String deepLink = "liverguard://import/" + code;
-        Instant expiresInstant = expiresAt == null ? null : expiresAt.toInstant(ZoneOffset.UTC);
+        Instant expiresInstant = expiresAt.toInstant(ZoneOffset.UTC);
 
         return new CreateShareResponse(code, shareUrl, deepLink, expiresInstant);
     }
@@ -140,7 +100,7 @@ public class ShareService {
         Instant now = Instant.now();
         return sharedScriptMapper.findActiveByUserId(userId).stream()
                 .map(entity -> {
-                    List<String> tags = objectMapper.readValue(entity.getTags(), new TypeReference<>() {});
+                    List<String> tags = scriptContentService.parseStringList(entity.getTags());
                     Instant createdAt = entity.getCreatedAt() == null
                             ? now
                             : entity.getCreatedAt().toInstant(ZoneOffset.UTC);
@@ -182,7 +142,7 @@ public class ShareService {
                 return new ShareDetailResponse(
                         cached.code(), cached.title(), cached.description(), cached.tags(),
                         cached.irVersion(), cached.nodeCount(), cached.targetCount(),
-                        cached.osHint(), cached.resolutionHint(), cached.downloadCount() + 1,
+                        cached.osHint(), cached.downloadCount() + 1,
                         cached.createdAt(), cached.expiresAt(), cached.ir(), cached.assets()
                 );
             }
@@ -254,20 +214,9 @@ public class ShareService {
     }
 
     private ShareDetailResponse buildDetail(SharedScriptEntity entity, long downloadCount) {
-        List<String> tags = objectMapper.readValue(entity.getTags(), new TypeReference<>() {});
-        List<String> assetIds = objectMapper.readValue(entity.getAssetIds(), new TypeReference<>() {});
-        JsonNode irNode = objectMapper.readTree(entity.getIr());
-
-        List<AssetInfo> assets = List.of();
-        if (!assetIds.isEmpty()) {
-            Map<String, AssetEntity> byId = assetMapper.findByIds(assetIds).stream()
-                    .collect(Collectors.toMap(AssetEntity::getId, Function.identity()));
-            assets = assetIds.stream()
-                    .map(byId::get)
-                    .filter(a -> a != null)
-                    .map(assetService::toInfo)
-                    .toList();
-        }
+        List<String> tags = scriptContentService.parseStringList(entity.getTags());
+        JsonNode irNode = scriptContentService.parseIr(entity.getIr());
+        List<AssetInfo> assets = scriptContentService.resolveAssets(entity.getAssetIds());
 
         Instant createdAt = entity.getCreatedAt() == null ? Instant.now() : entity.getCreatedAt().toInstant(ZoneOffset.UTC);
         Instant expiresAt = entity.getExpiresAt() == null ? null : entity.getExpiresAt().toInstant(ZoneOffset.UTC);
@@ -281,27 +230,12 @@ public class ShareService {
                 entity.getNodeCount(),
                 entity.getTargetCount(),
                 entity.getOsHint(),
-                entity.getResolutionHint(),
                 downloadCount,
                 createdAt,
                 expiresAt,
                 irNode,
                 assets
         );
-    }
-
-    private List<String> normalizeHashes(List<String> rawHashes) {
-        if (rawHashes == null || rawHashes.isEmpty()) {
-            return List.of();
-        }
-        if (rawHashes.size() > properties.getShare().getMaxAssetsPerShare()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ARGUMENT", "too many assets");
-        }
-        Set<String> set = new LinkedHashSet<>();
-        for (String h : rawHashes) {
-            set.add(AssetService.validateSha256(h));
-        }
-        return List.copyOf(set);
     }
 
     private String generateCode() {

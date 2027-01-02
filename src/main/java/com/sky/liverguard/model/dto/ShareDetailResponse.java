@@ -14,7 +14,6 @@ public record ShareDetailResponse(
         int nodeCount,
         int targetCount,
         String osHint,
-        String resolutionHint,
         long downloadCount,
         Instant createdAt,
         Instant expiresAt,

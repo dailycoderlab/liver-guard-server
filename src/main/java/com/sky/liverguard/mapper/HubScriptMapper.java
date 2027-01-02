@@ -3,6 +3,7 @@ package com.sky.liverguard.mapper;
 import com.sky.liverguard.model.entity.HubScriptEntity;
 import org.apache.ibatis.annotations.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 public interface HubScriptMapper {
@@ -35,4 +36,6 @@ public interface HubScriptMapper {
     int incrementDownloadCount(@Param("id") String id);
 
     int softDeleteById(@Param("id") String id);
+
+    int purgeDeleted(@Param("deletedCutoff") LocalDateTime deletedCutoff);
 }

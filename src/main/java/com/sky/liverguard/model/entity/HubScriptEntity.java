@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 public class HubScriptEntity {
 
     private String id;
+    private String scriptId;
     private String userId;
     private String authorName;
     private String authorAvatar;
@@ -18,7 +19,6 @@ public class HubScriptEntity {
     private String assetIds;
     private int nodeCount;
     private int targetCount;
-    private String resolutionHint;
     private long downloadCount;
     private LocalDateTime deletedAt;
     private LocalDateTime createdAt;
@@ -30,6 +30,14 @@ public class HubScriptEntity {
 
     public void setId(String id) {
         this.id = id;
+    }
+
+    public String getScriptId() {
+        return scriptId;
+    }
+
+    public void setScriptId(String scriptId) {
+        this.scriptId = scriptId;
     }
 
     public String getUserId() {
@@ -134,14 +142,6 @@ public class HubScriptEntity {
 
     public void setTargetCount(int targetCount) {
         this.targetCount = targetCount;
-    }
-
-    public String getResolutionHint() {
-        return resolutionHint;
-    }
-
-    public void setResolutionHint(String resolutionHint) {
-        this.resolutionHint = resolutionHint;
     }
 
     public long getDownloadCount() {

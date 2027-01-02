@@ -1,6 +1,8 @@
 package com.sky.liverguard.service;
 
 import com.sky.liverguard.mapper.AssetMapper;
+import com.sky.liverguard.mapper.HubScriptMapper;
+import com.sky.liverguard.mapper.ScriptMapper;
 import com.sky.liverguard.mapper.SharedScriptMapper;
 import com.sky.liverguard.model.entity.AssetEntity;
 import com.sky.liverguard.storage.AssetStorage;
@@ -23,17 +25,23 @@ public class CleanupJob {
     private static final String CLEANUP_LOCK_KEY = "lg:lock:cleanup";
 
     private final SharedScriptMapper sharedScriptMapper;
+    private final HubScriptMapper hubScriptMapper;
+    private final ScriptMapper scriptMapper;
     private final AssetMapper assetMapper;
     private final AssetStorage assetStorage;
     private final RedissonClient redissonClient;
 
     public CleanupJob(
             SharedScriptMapper sharedScriptMapper,
+            HubScriptMapper hubScriptMapper,
+            ScriptMapper scriptMapper,
             AssetMapper assetMapper,
             AssetStorage assetStorage,
             RedissonClient redissonClient
     ) {
         this.sharedScriptMapper = sharedScriptMapper;
+        this.hubScriptMapper = hubScriptMapper;
+        this.scriptMapper = scriptMapper;
         this.assetMapper = assetMapper;
         this.assetStorage = assetStorage;
         this.redissonClient = redissonClient;
@@ -41,8 +49,9 @@ public class CleanupJob {
 
     /**
      * Daily cleanup at 04:00 UTC guarded by a Redisson distributed lock:
-     * 1. Physically remove expired shares and shares soft-deleted over 7 days ago.
-     * 2. Remove orphan PNG assets older than 24 hours from R2 and MySQL.
+     * 1. Physically remove expired shares and channel records soft-deleted over 7 days ago.
+     * 2. Physically remove orphan script snapshots older than 24 hours with no channel references.
+     * 3. Remove orphan PNG assets older than 24 hours from R2 and MySQL.
      */
     @Scheduled(cron = "0 0 4 * * *", zone = "UTC")
     public void cleanup() {
@@ -67,9 +76,21 @@ public class CleanupJob {
 
     private void runCleanup() {
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
-        int purgedShares = sharedScriptMapper.purgeExpiredOrDeleted(now, now.minusDays(7));
+        LocalDateTime deletedCutoff = now.minusDays(7);
+
+        int purgedShares = sharedScriptMapper.purgeExpiredOrDeleted(now, deletedCutoff);
         if (purgedShares > 0) {
-            log.info("Purged {} expired/deleted shared scripts", purgedShares);
+            log.info("Purged {} expired/deleted script shares", purgedShares);
+        }
+
+        int purgedHubs = hubScriptMapper.purgeDeleted(deletedCutoff);
+        if (purgedHubs > 0) {
+            log.info("Purged {} deleted script hub entries", purgedHubs);
+        }
+
+        int purgedScripts = scriptMapper.purgeOrphanScripts(now.minusHours(24), 500);
+        if (purgedScripts > 0) {
+            log.info("Purged {} orphan script snapshots", purgedScripts);
         }
 
         List<AssetEntity> orphans = assetMapper.findOrphanAssets(now.minusHours(24), 200);

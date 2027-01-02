@@ -223,7 +223,7 @@ export function HubDetailPage() {
         )}
 
         {/* 1px hairline metadata strip */}
-        <div className="lg-hairline-grid grid-cols-2 sm:grid-cols-4">
+        <div className="lg-hairline-grid grid-cols-3">
           <div className="px-4 py-3.5">
             <div className="text-[12px] text-[var(--ink3)]">节点数</div>
             <div className="mt-0.5 text-[15px] font-semibold text-[var(--ink)]">{detail.nodeCount}</div>
@@ -231,12 +231,6 @@ export function HubDetailPage() {
           <div className="px-4 py-3.5">
             <div className="text-[12px] text-[var(--ink3)]">模板目标</div>
             <div className="mt-0.5 text-[15px] font-semibold text-[var(--ink)]">{detail.targetCount}</div>
-          </div>
-          <div className="px-4 py-3.5">
-            <div className="text-[12px] text-[var(--ink3)]">录制分辨率</div>
-            <div className="mt-0.5 truncate text-[14px] font-medium text-[var(--ink)]">
-              {detail.resolutionHint || '未指定'}
-            </div>
           </div>
           <div className="px-4 py-3.5">
             <div className="text-[12px] text-[var(--ink3)]">最近更新</div>

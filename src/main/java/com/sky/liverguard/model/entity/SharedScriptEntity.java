@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 public class SharedScriptEntity {
 
     private String id;
+    private String scriptId;
     private String userId;
     private String code;
     private String title;
@@ -16,7 +17,6 @@ public class SharedScriptEntity {
     private Integer nodeCount;
     private Integer targetCount;
     private String osHint;
-    private String resolutionHint;
     private Long downloadCount;
     private LocalDateTime expiresAt;
     private LocalDateTime deletedAt;
@@ -28,6 +28,14 @@ public class SharedScriptEntity {
 
     public void setId(String id) {
         this.id = id;
+    }
+
+    public String getScriptId() {
+        return scriptId;
+    }
+
+    public void setScriptId(String scriptId) {
+        this.scriptId = scriptId;
     }
 
     public String getUserId() {
@@ -116,14 +124,6 @@ public class SharedScriptEntity {
 
     public void setOsHint(String osHint) {
         this.osHint = osHint;
-    }
-
-    public String getResolutionHint() {
-        return resolutionHint;
-    }
-
-    public void setResolutionHint(String resolutionHint) {
-        this.resolutionHint = resolutionHint;
     }
 
     public Long getDownloadCount() {
