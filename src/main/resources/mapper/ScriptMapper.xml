@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.sky.liverguard.mapper.ScriptMapper">
+
+    <insert id="insert">
+        INSERT INTO scripts (
+            id, user_id, title, description, tags, ir_version, ir,
+            asset_ids, node_count, target_count, os_hint, created_at
+        ) VALUES (
+            #{id}, #{userId}, #{title}, #{description}, #{tags}, #{irVersion}, #{ir},
+            #{assetIds}, #{nodeCount}, #{targetCount}, #{osHint}, NOW(3)
+        )
+    </insert>
+
+    <delete id="purgeOrphanScripts">
+        DELETE FROM scripts
+        WHERE created_at &lt; #{cutoff}
+          AND NOT EXISTS (
+              SELECT 1
+              FROM script_shares sh
+              WHERE sh.script_id = scripts.id
+          )
+          AND NOT EXISTS (
+              SELECT 1
+              FROM script_hubs h
+              WHERE h.script_id = scripts.id
+          )
+        LIMIT #{limit}
+    </delete>
+
+</mapper>

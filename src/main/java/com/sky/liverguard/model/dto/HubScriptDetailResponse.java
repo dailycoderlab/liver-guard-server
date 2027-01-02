@@ -18,7 +18,6 @@ public record HubScriptDetailResponse(
         int irVersion,
         int nodeCount,
         int targetCount,
-        String resolutionHint,
         long downloadCount,
         Instant createdAt,
         Instant updatedAt,

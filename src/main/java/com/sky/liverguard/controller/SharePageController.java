@@ -85,7 +85,7 @@ public class SharePageController {
                 : HtmlUtils.htmlEscape(share.description());
         String displayCode = "LG-" + share.code();
         String deepLink = "liverguard://import/" + share.code();
-        String envHint = buildEnvHint(share.osHint(), share.resolutionHint());
+        String envHint = buildEnvHint(share.osHint());
         String tagsHtml = share.tags().stream()
                 .map(t -> "<span class=\"tag\">" + HtmlUtils.htmlEscape(t) + "</span>")
                 .collect(Collectors.joining());
@@ -188,17 +188,10 @@ public class SharePageController {
                 """.formatted(title, title, HtmlUtils.htmlEscape(message));
     }
 
-    private static String buildEnvHint(String osHint, String resolutionHint) {
+    private static String buildEnvHint(String osHint) {
         boolean hasOs = osHint != null && !osHint.isBlank();
-        boolean hasRes = resolutionHint != null && !resolutionHint.isBlank();
-        if (hasOs && hasRes) {
-            return osHint + " · " + resolutionHint;
-        }
         if (hasOs) {
             return osHint;
-        }
-        if (hasRes) {
-            return resolutionHint;
         }
         return "未注明";
     }

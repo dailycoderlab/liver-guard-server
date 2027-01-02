@@ -58,7 +58,6 @@ export interface ShareDetailResponse {
   nodeCount: number;
   targetCount: number;
   osHint: string | null;
-  resolutionHint: string | null;
   downloadCount: number;
   createdAt: string;
   expiresAt: string | null;
@@ -95,7 +94,6 @@ export interface HubScriptSummary {
   irVersion: number;
   nodeCount: number;
   targetCount: number;
-  resolutionHint: string | null;
   downloadCount: number;
   createdAt: string;
   updatedAt: string;

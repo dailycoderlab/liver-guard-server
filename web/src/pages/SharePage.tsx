@@ -129,7 +129,7 @@ export function SharePage() {
   const displayCode = `LG-${share.code}`;
   const deepLink = `liverguard://import/${share.code}`;
   const pageUrl = `${window.location.origin}/s/${share.code}`;
-  const envHint = [share.osHint, share.resolutionHint].filter(Boolean).join(' · ') || '未指定';
+  const envHint = share.osHint || '未指定';
 
   return (
     <div className="space-y-8 pt-2">

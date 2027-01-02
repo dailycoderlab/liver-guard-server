@@ -6,6 +6,7 @@
 
     <resultMap id="SharedScriptResultMap" type="com.sky.liverguard.model.entity.SharedScriptEntity">
         <id property="id" column="id"/>
+        <result property="scriptId" column="script_id"/>
         <result property="userId" column="user_id"/>
         <result property="code" column="code"/>
         <result property="title" column="title"/>
@@ -17,7 +18,6 @@
         <result property="nodeCount" column="node_count"/>
         <result property="targetCount" column="target_count"/>
         <result property="osHint" column="os_hint"/>
-        <result property="resolutionHint" column="resolution_hint"/>
         <result property="downloadCount" column="download_count"/>
         <result property="expiresAt" column="expires_at"/>
         <result property="deletedAt" column="deleted_at"/>
@@ -25,53 +25,53 @@
     </resultMap>
 
     <insert id="insert">
-        INSERT INTO shared_scripts (
-            id, user_id, code, title, description, tags, ir_version, ir,
-            asset_ids, node_count, target_count, os_hint, resolution_hint,
-            download_count, expires_at, created_at
+        INSERT INTO script_shares (
+            id, script_id, user_id, code, download_count, expires_at, created_at
         ) VALUES (
-            #{id}, #{userId}, #{code}, #{title}, #{description}, #{tags}, #{irVersion}, #{ir},
-            #{assetIds}, #{nodeCount}, #{targetCount}, #{osHint}, #{resolutionHint},
-            0, #{expiresAt}, NOW(3)
+            #{id}, #{scriptId}, #{userId}, #{code}, 0, #{expiresAt}, NOW(3)
         )
     </insert>
 
     <select id="findActiveByCode" resultMap="SharedScriptResultMap">
-        SELECT id, user_id, code, title, description, tags, ir_version, ir,
-               asset_ids, node_count, target_count, os_hint, resolution_hint,
-               download_count, expires_at, deleted_at, created_at
-        FROM shared_scripts
-        WHERE code = #{code}
-          AND deleted_at IS NULL
+        SELECT sh.id, sh.script_id, sh.user_id, sh.code,
+               s.title, s.description, s.tags, s.ir_version, s.ir, s.asset_ids,
+               s.node_count, s.target_count, s.os_hint,
+               sh.download_count, sh.expires_at, sh.deleted_at, sh.created_at
+        FROM script_shares sh
+        INNER JOIN scripts s ON s.id = sh.script_id
+        WHERE sh.code = #{code}
+          AND sh.deleted_at IS NULL
     </select>
 
     <select id="findActiveByUserId" resultMap="SharedScriptResultMap">
-        SELECT id, user_id, code, title, description, tags, ir_version, ir,
-               asset_ids, node_count, target_count, os_hint, resolution_hint,
-               download_count, expires_at, deleted_at, created_at
-        FROM shared_scripts
-        WHERE user_id = #{userId}
-          AND deleted_at IS NULL
-        ORDER BY created_at DESC
+        SELECT sh.id, sh.script_id, sh.user_id, sh.code,
+               s.title, s.description, s.tags, s.ir_version,
+               s.node_count, s.target_count, s.os_hint,
+               sh.download_count, sh.expires_at, sh.deleted_at, sh.created_at
+        FROM script_shares sh
+        INNER JOIN scripts s ON s.id = sh.script_id
+        WHERE sh.user_id = #{userId}
+          AND sh.deleted_at IS NULL
+        ORDER BY sh.created_at DESC
         LIMIT 200
     </select>
 
     <update id="incrementDownloadCount">
-        UPDATE shared_scripts
+        UPDATE script_shares
         SET download_count = download_count + 1
         WHERE code = #{code}
           AND deleted_at IS NULL
     </update>
 
     <update id="softDeleteByCode">
-        UPDATE shared_scripts
+        UPDATE script_shares
         SET deleted_at = NOW(3)
         WHERE code = #{code}
           AND deleted_at IS NULL
     </update>
 
     <delete id="purgeExpiredOrDeleted">
-        DELETE FROM shared_scripts
+        DELETE FROM script_shares
         WHERE (expires_at IS NOT NULL AND expires_at &lt; #{now})
            OR (deleted_at IS NOT NULL AND deleted_at &lt; #{deletedCutoff})
     </delete>

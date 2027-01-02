@@ -12,7 +12,6 @@ public record PublishHubScriptRequest(
         @NotBlank @Size(max = 120) String title,
         @Size(max = 1000) String description,
         @Size(max = 10) List<@NotBlank @Size(max = 24) String> tags,
-        @Size(max = 64) String resolutionHint,
         @Size(max = 1000) String changelog,
         @NotNull @Min(1) Integer irVersion,
         @Min(0) Integer nodeCount,

@@ -1,8 +1,6 @@
 package com.sky.liverguard.service;
 
-import com.sky.liverguard.config.AppProperties;
 import com.sky.liverguard.exception.ApiException;
-import com.sky.liverguard.mapper.AssetMapper;
 import com.sky.liverguard.mapper.HubScriptMapper;
 import com.sky.liverguard.model.dto.AssetInfo;
 import com.sky.liverguard.model.dto.HubScriptDetailResponse;
@@ -11,27 +9,20 @@ import com.sky.liverguard.model.dto.HubScriptSummary;
 import com.sky.liverguard.model.dto.HubVersionCheckResponse;
 import com.sky.liverguard.model.dto.HubVersionInfo;
 import com.sky.liverguard.model.dto.PublishHubScriptRequest;
-import com.sky.liverguard.model.entity.AssetEntity;
 import com.sky.liverguard.model.entity.HubScriptEntity;
+import com.sky.liverguard.model.entity.ScriptEntity;
 import com.sky.liverguard.util.IdGenerator;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 @Service
 public class HubService {
@@ -41,25 +32,16 @@ public class HubService {
     private static final int MAX_HOT_TAGS = 20;
 
     private final HubScriptMapper hubScriptMapper;
-    private final AssetMapper assetMapper;
-    private final AssetService assetService;
-    private final ObjectMapper objectMapper;
-    private final AppProperties properties;
+    private final ScriptContentService scriptContentService;
     private final IdGenerator idGenerator;
 
     public HubService(
             HubScriptMapper hubScriptMapper,
-            AssetMapper assetMapper,
-            AssetService assetService,
-            ObjectMapper objectMapper,
-            AppProperties properties,
+            ScriptContentService scriptContentService,
             IdGenerator idGenerator
     ) {
         this.hubScriptMapper = hubScriptMapper;
-        this.assetMapper = assetMapper;
-        this.assetService = assetService;
-        this.objectMapper = objectMapper;
-        this.properties = properties;
+        this.scriptContentService = scriptContentService;
         this.idGenerator = idGenerator;
     }
 
@@ -131,20 +113,24 @@ public class HubService {
 
     @Transactional
     public HubScriptSummary publish(String userId, PublishHubScriptRequest req) {
-        ValidatedPayload payload = validatePayload(req);
+        ScriptEntity snapshot = scriptContentService.createSnapshot(
+                userId,
+                req.title(),
+                req.description(),
+                req.tags(),
+                req.irVersion(),
+                req.ir(),
+                req.assetHashes(),
+                req.nodeCount(),
+                req.targetCount(),
+                ""
+        );
+
         HubScriptEntity entity = new HubScriptEntity();
         entity.setId(idGenerator.nextId());
+        entity.setScriptId(snapshot.getId());
         entity.setUserId(userId);
-        entity.setTitle(req.title().trim());
-        entity.setDescription(req.description() == null ? "" : req.description().trim());
-        entity.setTags(objectMapper.writeValueAsString(payload.tags()));
         entity.setChangelog(req.changelog() == null ? "" : req.changelog().trim());
-        entity.setIrVersion(req.irVersion());
-        entity.setIr(payload.irJson());
-        entity.setAssetIds(objectMapper.writeValueAsString(payload.assetIds()));
-        entity.setNodeCount(req.nodeCount() == null ? 0 : req.nodeCount());
-        entity.setTargetCount(req.targetCount() == null ? 0 : req.targetCount());
-        entity.setResolutionHint(req.resolutionHint() == null ? "" : req.resolutionHint().trim());
 
         hubScriptMapper.insert(entity);
         HubScriptEntity saved = hubScriptMapper.findActiveById(entity.getId());
@@ -161,21 +147,25 @@ public class HubService {
         if (!userId.equals(existing.getUserId())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "仅作者本人可以发布新版本");
         }
-        ValidatedPayload payload = validatePayload(req);
+
+        ScriptEntity snapshot = scriptContentService.createSnapshot(
+                userId,
+                req.title(),
+                req.description(),
+                req.tags(),
+                req.irVersion(),
+                req.ir(),
+                req.assetHashes(),
+                req.nodeCount(),
+                req.targetCount(),
+                ""
+        );
 
         HubScriptEntity update = new HubScriptEntity();
         update.setId(cleanId);
+        update.setScriptId(snapshot.getId());
         update.setUserId(userId);
-        update.setTitle(req.title().trim());
-        update.setDescription(req.description() == null ? "" : req.description().trim());
-        update.setTags(objectMapper.writeValueAsString(payload.tags()));
         update.setChangelog(req.changelog() == null ? "" : req.changelog().trim());
-        update.setIrVersion(req.irVersion());
-        update.setIr(payload.irJson());
-        update.setAssetIds(objectMapper.writeValueAsString(payload.assetIds()));
-        update.setNodeCount(req.nodeCount() == null ? 0 : req.nodeCount());
-        update.setTargetCount(req.targetCount() == null ? 0 : req.targetCount());
-        update.setResolutionHint(req.resolutionHint() == null ? "" : req.resolutionHint().trim());
 
         int updated = hubScriptMapper.updateVersion(update);
         if (updated == 0) {
@@ -198,52 +188,6 @@ public class HubService {
         hubScriptMapper.softDeleteById(cleanId);
     }
 
-    private ValidatedPayload validatePayload(PublishHubScriptRequest req) {
-        String irJson = objectMapper.writeValueAsString(req.ir());
-        byte[] irBytes = irJson.getBytes(StandardCharsets.UTF_8);
-        if (irBytes.length > properties.getShare().getMaxIrBytes()) {
-            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "PAYLOAD_TOO_LARGE",
-                    "IR JSON exceeds " + properties.getShare().getMaxIrBytes() + " bytes");
-        }
-        List<String> normalizedHashes = normalizeHashes(req.assetHashes());
-        List<String> assetIds = List.of();
-        if (!normalizedHashes.isEmpty()) {
-            Map<String, AssetEntity> byHash = assetMapper.findBySha256List(normalizedHashes).stream()
-                    .collect(Collectors.toMap(AssetEntity::getSha256, Function.identity()));
-            List<String> missing = normalizedHashes.stream()
-                    .filter(h -> !byHash.containsKey(h))
-                    .toList();
-            if (!missing.isEmpty()) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "ASSET_MISSING",
-                        "missing uploaded assets: " + String.join(", ", missing));
-            }
-            assetIds = normalizedHashes.stream()
-                    .map(h -> byHash.get(h).getId())
-                    .toList();
-            assetMapper.touchLastUsedByIds(assetIds);
-        }
-        List<String> tags = req.tags() == null ? List.of() : req.tags().stream()
-                .map(String::trim)
-                .filter(s -> !s.isEmpty())
-                .distinct()
-                .toList();
-        return new ValidatedPayload(irJson, assetIds, tags);
-    }
-
-    private List<String> normalizeHashes(List<String> rawHashes) {
-        if (rawHashes == null || rawHashes.isEmpty()) {
-            return List.of();
-        }
-        if (rawHashes.size() > properties.getShare().getMaxAssetsPerShare()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ARGUMENT", "too many assets");
-        }
-        Set<String> set = new LinkedHashSet<>();
-        for (String h : rawHashes) {
-            set.add(AssetService.validateSha256(h));
-        }
-        return List.copyOf(set);
-    }
-
     private List<String> collectHotTags() {
         Map<String, Integer> counts = new HashMap<>();
         for (String raw : hubScriptMapper.findRecentTagsJson()) {
@@ -251,7 +195,7 @@ public class HubService {
                 continue;
             }
             try {
-                List<String> tags = objectMapper.readValue(raw, new TypeReference<>() {});
+                List<String> tags = scriptContentService.parseStringList(raw);
                 for (String t : tags) {
                     if (t != null && !t.isBlank()) {
                         counts.merge(t.trim(), 1, Integer::sum);
@@ -270,7 +214,7 @@ public class HubService {
     }
 
     private HubScriptSummary toSummary(HubScriptEntity entity) {
-        List<String> tags = parseStringList(entity.getTags());
+        List<String> tags = scriptContentService.parseStringList(entity.getTags());
         return new HubScriptSummary(
                 entity.getId(),
                 entity.getUserId(),
@@ -284,7 +228,6 @@ public class HubService {
                 entity.getIrVersion(),
                 entity.getNodeCount(),
                 entity.getTargetCount(),
-                entity.getResolutionHint() == null ? "" : entity.getResolutionHint(),
                 entity.getDownloadCount(),
                 toInstant(entity.getCreatedAt()),
                 toInstant(entity.getUpdatedAt())
@@ -292,20 +235,9 @@ public class HubService {
     }
 
     private HubScriptDetailResponse toDetail(HubScriptEntity entity, long downloadCount) {
-        List<String> tags = parseStringList(entity.getTags());
-        List<String> assetIds = parseStringList(entity.getAssetIds());
-        JsonNode irNode = objectMapper.readTree(entity.getIr());
-
-        List<AssetInfo> assets = List.of();
-        if (!assetIds.isEmpty()) {
-            Map<String, AssetEntity> byId = assetMapper.findByIds(assetIds).stream()
-                    .collect(Collectors.toMap(AssetEntity::getId, Function.identity()));
-            assets = assetIds.stream()
-                    .map(byId::get)
-                    .filter(a -> a != null)
-                    .map(assetService::toInfo)
-                    .toList();
-        }
+        List<String> tags = scriptContentService.parseStringList(entity.getTags());
+        JsonNode irNode = scriptContentService.parseIr(entity.getIr());
+        List<AssetInfo> assets = scriptContentService.resolveAssets(entity.getAssetIds());
         return new HubScriptDetailResponse(
                 entity.getId(),
                 entity.getUserId(),
@@ -319,20 +251,12 @@ public class HubService {
                 entity.getIrVersion(),
                 entity.getNodeCount(),
                 entity.getTargetCount(),
-                entity.getResolutionHint() == null ? "" : entity.getResolutionHint(),
                 downloadCount,
                 toInstant(entity.getCreatedAt()),
                 toInstant(entity.getUpdatedAt()),
                 irNode,
                 assets
         );
-    }
-
-    private List<String> parseStringList(String json) {
-        if (json == null || json.isBlank()) {
-            return List.of();
-        }
-        return objectMapper.readValue(json, new TypeReference<>() {});
     }
 
     private static Instant toInstant(java.time.LocalDateTime dt) {
@@ -348,8 +272,5 @@ public class HubService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_ARGUMENT", "invalid hub script id");
         }
         return trimmed;
-    }
-
-    private record ValidatedPayload(String irJson, List<String> assetIds, List<String> tags) {
     }
 }

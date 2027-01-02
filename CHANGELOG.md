@@ -2,6 +2,13 @@
 
 本文件记录 LiverGuard 后端服务（`liver-guard-server`）每个正式版本的变更内容。推送 `v*` 标签触发 GitHub Actions 构建并推送 Docker 镜像时，CI 会自动提取对应版本号章节作为 GitHub Release 正文。
 
+## [v0.1.3] - 2027-01-02
+
+### 🛠 优化与修复
+- **公共脚本内容表重构（`scripts` + `script_shares` + `script_hubs`）**：将在线分享与脚本广场共用的脚本本体抽离为不可变快照表 `scripts`，渠道表改为轻量引用 `script_id`；同步收口 `ScriptContentService` 公共校验与素材组装逻辑，并补全「过期/软删渠道 → 孤儿脚本快照 → 孤儿素材」三级定时回收链路（同时修复仅发布到广场的素材可能被误判为孤儿清理的问题）。
+- **分享有效期策略收紧**：取消永久有效选项，服务端强制校验分享有效期为 `1–30` 天，`script_shares.expires_at` 改为非空。
+- **移除冗余录制分辨率字段**：彻底清理 `scripts.resolution_hint`、相关接口字段及在线 Web 详情页的分辨率展示。
+
 ## [v0.1.2] - 2026-12-30
 
 ### ✨ 新功能
